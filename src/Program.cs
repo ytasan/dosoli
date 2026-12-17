@@ -6,9 +6,9 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("dosoli")]
+[assembly: AssemblyTitle("Dosoli")]
 [assembly: AssemblyDescription("Dosya Gezgini için kopyalama ve taşıma kısayolları")]
-[assembly: AssemblyProduct("dosoli")]
+[assembly: AssemblyProduct("Dosoli")]
 [assembly: AssemblyVersion("1.0.0.0")]
 
 namespace Dosoli
@@ -34,8 +34,10 @@ namespace Dosoli
                 }
 
                 string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dosoli", "ayarlar.xml");
-                using (Icon icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
-                using (var context = new DosoliContext(icon, new SettingsStore(path), startInTray))
+                using (Stream trayIconStream = typeof(Program).Assembly.GetManifestResourceStream("Dosoli.TrayIcon"))
+                using (var icon = new Icon(trayIconStream, SystemInformation.IconSize))
+                using (var trayIcon = new Icon(icon, SystemInformation.SmallIconSize))
+                using (var context = new DosoliContext(icon, trayIcon, new SettingsStore(path), startInTray))
                     Application.Run(context);
             }
         }
@@ -52,7 +54,7 @@ namespace Dosoli
         private bool transferring;
         private bool disposed;
 
-        internal DosoliContext(Icon icon, SettingsStore store, bool startInTray)
+        internal DosoliContext(Icon icon, Icon trayIcon, SettingsStore store, bool startInTray)
         {
             this.store = store;
             string loadError = null;
@@ -77,7 +79,7 @@ namespace Dosoli
             menu.Items.Add("Ayarları aç", null, delegate { ShowSettings(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Çıkış", null, delegate { ExitFromTray(); });
-            tray = new NotifyIcon { Icon = icon, Text = "dosoli", ContextMenuStrip = menu, Visible = true };
+            tray = new NotifyIcon { Icon = trayIcon, Text = "Dosoli", ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += delegate { ShowSettings(); };
             hotkeys = new ExplorerHotkeys(form.Handle, ReportWarning);
             hotkeys.Apply(settings);
@@ -148,7 +150,7 @@ namespace Dosoli
         {
             if (disposed) return;
             form.SetStatus(message, true);
-            tray.ShowBalloonTip(4500, "dosoli", message, ToolTipIcon.Warning);
+            tray.ShowBalloonTip(4500, "Dosoli", message, ToolTipIcon.Warning);
         }
 
         private void ExitFromTray()

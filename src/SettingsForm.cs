@@ -8,10 +8,11 @@ namespace Dosoli
 {
     internal sealed class SettingsForm : Form
     {
-        private static readonly Color Ink = Color.FromArgb(26, 40, 58);
+        private static readonly Color Ink = Color.FromArgb(0x11, 0x18, 0x27);
         private static readonly Color Muted = Color.FromArgb(79, 95, 113);
-        private static readonly Color Accent = Color.FromArgb(32, 91, 187);
+        private static readonly Color Accent = Color.FromArgb(0x4F, 0x46, 0xE5);
         private static readonly Color Line = Color.FromArgb(196, 207, 220);
+        private readonly Image logo;
         private readonly TextBox[] paths = new TextBox[Settings.SlotCount];
         private readonly Button[] shortcutButtons = new Button[Settings.SlotCount];
         private readonly Shortcut[] shortcuts = new Shortcut[Settings.SlotCount];
@@ -33,7 +34,7 @@ namespace Dosoli
         internal SettingsForm(Icon icon, Settings settings, bool autoStart, Func<Settings, bool, string> save)
         {
             this.save = save;
-            Text = "dosoli";
+            Text = "Dosoli";
             Icon = icon;
             Font = new Font("Segoe UI", 9F);
             AutoScaleMode = AutoScaleMode.Font;
@@ -47,21 +48,27 @@ namespace Dosoli
 
             var layout = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, Dock = DockStyle.Fill, Margin = Padding.Empty };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 94));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 59));
             Controls.Add(layout);
 
-            var header = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 33, 55), Margin = Padding.Empty };
-            var iconLabel = new Label { Location = new Point(23, 24), Size = new Size(34, 34), ImageAlign = ContentAlignment.MiddleCenter };
-            using (var headerIcon = new Icon(icon, new Size(32, 32))) iconLabel.Image = headerIcon.ToBitmap();
-            var title = new Label { Text = "dosoli", ForeColor = Color.White, Font = new Font(Font.FontFamily, 20F, FontStyle.Bold), Location = new Point(68, 9), AutoSize = true };
+            var header = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = Padding.Empty };
+            using (Stream logoStream = typeof(SettingsForm).Assembly.GetManifestResourceStream("Dosoli.Logo"))
+            using (var image = new Bitmap(logoStream))
+                logo = image.Clone(new Rectangle(255, 147, 1661, 450), image.PixelFormat);
+            var wordmark = new PictureBox
+            {
+                Image = logo, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "dosoli logosu",
+                Location = new Point(23, 12), Size = new Size(154, 44)
+            };
             var intro = new Label
             {
                 Text = "Dosya Gezgini’ndeki seçili öğeleri kısayolla hedef klasöre gönderin.",
-                ForeColor = Color.FromArgb(211, 224, 242), Location = new Point(73, 49), AutoSize = true
+                ForeColor = Muted, Location = new Point(23, 62), AutoSize = true
             };
-            header.Controls.AddRange(new Control[] { iconLabel, title, intro });
+            var divider = new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = Color.FromArgb(224, 231, 241) };
+            header.Controls.AddRange(new Control[] { wordmark, intro, divider });
             layout.Controls.Add(header, 0, 0);
 
             var body = new TableLayoutPanel { RowCount = 2, ColumnCount = 1, Dock = DockStyle.Fill, Padding = new Padding(23, 13, 23, 0), Margin = Padding.Empty };
@@ -166,7 +173,7 @@ namespace Dosoli
                 UseMnemonic = false, AutoEllipsis = true
             };
             button.FlatAppearance.BorderColor = primary ? Accent : Line;
-            button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(26, 75, 156) : Color.FromArgb(230, 239, 253);
+            button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(0x43, 0x38, 0xCA) : Color.FromArgb(230, 239, 253);
             return button;
         }
 
@@ -230,6 +237,12 @@ namespace Dosoli
                 Hide();
             }
             base.OnFormClosing(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing && logo != null) logo.Dispose();
         }
 
         protected override void WndProc(ref Message message)
