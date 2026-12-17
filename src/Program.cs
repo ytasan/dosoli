@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+using System.Windows.Forms;
+
+[assembly: AssemblyTitle("dosoli")]
+[assembly: AssemblyDescription("Dosya Gezgini için kopyalama ve taşıma kısayolları")]
+[assembly: AssemblyProduct("dosoli")]
+[assembly: AssemblyVersion("1.0.0.0")]
+
+namespace Dosoli
+{
+    internal static class Program
+    {
+        private const string InstanceId = "dosoli.611eaa3b-4d69-4a1c-b245-5dccf8a8c94b";
+        internal static readonly int OpenMessage = Native.RegisterWindowMessage(InstanceId + ".OpenSettings");
+
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            bool startInTray = Array.IndexOf(args, "--tray") >= 0;
+            bool firstInstance;
+            using (var instance = new Mutex(true, @"Local\" + InstanceId, out firstInstance))
+            {
+                if (!firstInstance)
+                {
+                    if (!startInTray && OpenMessage != 0) Native.SendNotifyMessage(new IntPtr(0xffff), OpenMessage, IntPtr.Zero, IntPtr.Zero);
+                    return;
+                }
+
+                string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dosoli", "ayarlar.xml");
+                using (Icon icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
+                using (var context = new DosoliContext(icon, new SettingsStore(path), startInTray))
+                    Application.Run(context);
+            }
+        }
+    }
+
+    internal sealed class DosoliContext : ApplicationContext
+    {
+        private readonly SettingsStore store;
+        private readonly SettingsForm form;
+        private readonly NotifyIcon tray;
+        private readonly ContextMenuStrip menu;
+        private readonly ExplorerHotkeys hotkeys;
+        private Settings settings;
+        private bool transferring;
+        private bool disposed;
+
+        internal DosoliContext(Icon icon, SettingsStore store, bool startInTray)
+        {
+            this.store = store;
+            string loadError = null;
+            bool autoStart = false;
+            try { settings = store.Load(); }
+            catch (Exception)
+            {
+                settings = new Settings();
+                loadError = "Kayıtlı ayarlar okunamadı. Hedefleri ve kısayolları yeniden kaydedebilirsiniz.";
+            }
+            try { autoStart = SettingsStore.StartsWithWindows(); }
+            catch (Exception)
+            {
+                loadError = "Windows otomatik başlatma ayarı okunamadı.";
+            }
+
+            form = new SettingsForm(icon, settings, autoStart, Save);
+            form.FormClosed += delegate { ExitThread(); };
+            form.OpenRequested += ShowSettings;
+            form.HotkeyPressed += OnHotkey;
+            menu = new ContextMenuStrip();
+            menu.Items.Add("Ayarları aç", null, delegate { ShowSettings(); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Çıkış", null, delegate { ExitFromTray(); });
+            tray = new NotifyIcon { Icon = icon, Text = "dosoli", ContextMenuStrip = menu, Visible = true };
+            tray.DoubleClick += delegate { ShowSettings(); };
+            hotkeys = new ExplorerHotkeys(form.Handle, ReportWarning);
+            hotkeys.Apply(settings);
+            if (loadError != null) ReportWarning(loadError);
+            if (!startInTray) ShowSettings();
+        }
+
+        private string Save(Settings updated, bool startWithWindows)
+        {
+            try { store.Save(updated, startWithWindows); }
+            catch (Exception error)
+            {
+                return "Ayarlar kaydedilemedi. " + error.Message;
+            }
+
+            settings = updated;
+            hotkeys.Apply(updated);
+            return null;
+        }
+
+        private void ShowSettings()
+        {
+            if (disposed) return;
+            form.Show();
+            if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
+            // The launcher can override the first ShowWindow call with a hidden startup state.
+            if (!Native.IsWindowVisible(form.Handle)) Native.ShowWindow(form.Handle, 5);
+            form.Activate();
+        }
+
+        private void OnHotkey(int id, int shortcutCode)
+        {
+            IntPtr explorer = Native.GetForegroundWindow();
+            int index = id - ExplorerHotkeys.FirstId;
+            if (disposed || !Native.IsExplorerWindow(explorer) || !hotkeys.IsRegistered(index)) return;
+            Destination destination = settings.Destinations[index];
+            if (shortcutCode != destination.Shortcut.Code) return;
+            if (transferring)
+            {
+                ReportWarning("Önceki dosya işlemi sürüyor.");
+                return;
+            }
+
+            bool move = settings.MoveFiles;
+            transferring = true;
+            var worker = new Thread(delegate()
+            {
+                string message;
+                try { message = ExplorerFiles.Transfer(explorer, destination.Path, move); }
+                catch (Exception error) { message = "Dosya işlemi tamamlanamadı. " + error.Message; }
+
+                try
+                {
+                    form.BeginInvoke((Action)delegate
+                    {
+                        transferring = false;
+                        if (message != null) ReportWarning(message);
+                    });
+                }
+                catch (InvalidOperationException) { } // The Windows session can end during a transfer.
+            });
+            worker.IsBackground = true;
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+        }
+
+        private void ReportWarning(string message)
+        {
+            if (disposed) return;
+            form.SetStatus(message, true);
+            tray.ShowBalloonTip(4500, "dosoli", message, ToolTipIcon.Warning);
+        }
+
+        private void ExitFromTray()
+        {
+            if (transferring)
+            {
+                ReportWarning("Çıkmadan önce dosya işleminin bitmesini bekleyin.");
+                return;
+            }
+            form.ExitRequested = true;
+            form.Close();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !disposed)
+            {
+                disposed = true;
+                hotkeys.Dispose();
+                tray.Visible = false;
+                tray.Dispose();
+                menu.Dispose();
+                form.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    internal sealed class ExplorerHotkeys : IDisposable
+    {
+        internal const int FirstId = 100;
+        private readonly IntPtr window;
+        private readonly IntPtr hook;
+        private readonly Action<string> report;
+        private readonly Native.WinEventCallback callback;
+        private readonly System.Windows.Forms.Timer foregroundCheck;
+        private readonly bool[] registered = new bool[Settings.SlotCount];
+        private Settings settings;
+        private bool explorerWasActive;
+        private string lastConflict;
+
+        internal ExplorerHotkeys(IntPtr window, Action<string> report)
+        {
+            this.window = window;
+            this.report = report;
+            callback = ForegroundChanged;
+            hook = Native.SetWinEventHook(Native.ForegroundEvent, Native.ForegroundEvent, IntPtr.Zero, callback, 0, 0, 0);
+            // Explorer activation can change without a foreground event reaching this message loop.
+            foregroundCheck = new System.Windows.Forms.Timer { Interval = 150 };
+            foregroundCheck.Tick += delegate { UpdateForForeground(); };
+            foregroundCheck.Start();
+        }
+
+        internal bool IsRegistered(int index)
+        {
+            return index >= 0 && index < registered.Length && registered[index];
+        }
+
+        internal void Apply(Settings updated)
+        {
+            Unregister();
+            settings = updated;
+            lastConflict = null;
+            explorerWasActive = false;
+            UpdateForForeground();
+        }
+
+        private void ForegroundChanged(IntPtr ignoredHook, uint eventType, IntPtr changedWindow,
+            int objectId, int childId, uint thread, uint timestamp)
+        {
+            UpdateForForeground();
+        }
+
+        private void UpdateForForeground()
+        {
+            if (settings == null) return;
+            bool active = Native.IsExplorerWindow(Native.GetForegroundWindow());
+            if (active == explorerWasActive) return;
+            explorerWasActive = active;
+            if (!active)
+            {
+                Unregister();
+                return;
+            }
+
+            var conflicts = new List<string>();
+            for (int i = 0; i < registered.Length; i++)
+            {
+                Destination destination = settings.Destinations[i];
+                if (destination.Path.Length == 0) continue;
+                Shortcut shortcut = destination.Shortcut;
+                registered[i] = Native.RegisterHotKey(window, FirstId + i, shortcut.Modifiers | Native.ModNoRepeat, (uint)shortcut.Key);
+                if (!registered[i]) conflicts.Add(shortcut.ToString());
+            }
+            string conflict = conflicts.Count == 0 ? null : string.Join(", ", conflicts) + " kullanılamıyor. Kısayolları ayarlardan değiştirin.";
+            if (conflict != null && conflict != lastConflict) report(conflict);
+            lastConflict = conflict;
+        }
+
+        private void Unregister()
+        {
+            for (int i = 0; i < registered.Length; i++)
+            {
+                if (!registered[i]) continue;
+                Native.UnregisterHotKey(window, FirstId + i);
+                registered[i] = false;
+            }
+        }
+
+        public void Dispose()
+        {
+            foregroundCheck.Dispose();
+            if (hook != IntPtr.Zero) Native.UnhookWinEvent(hook);
+            Unregister();
+            GC.KeepAlive(callback);
+        }
+    }
+}
