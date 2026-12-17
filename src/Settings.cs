@@ -103,7 +103,7 @@ namespace Dosoli
             if (!File.Exists(settingsPath)) return settings;
 
             XElement root = XElement.Load(settingsPath);
-            if (root.Name != "dosoli") throw new FormatException("Ayar dosyasının biçimi geçersiz.");
+            if (root.Name != "dosoli") throw new FormatException("The settings file format is invalid.");
             settings.MoveFiles = (string)root.Attribute("operation") == "move";
             var codes = new HashSet<int>();
             var slots = new HashSet<int>();
@@ -112,12 +112,12 @@ namespace Dosoli
                 int index = (int)element.Attribute("slot");
                 var shortcut = new Shortcut((Keys)(int)element.Attribute("key"), (uint)element.Attribute("modifiers"));
                 if (index < 0 || index >= Settings.SlotCount || !slots.Add(index) || !shortcut.IsValid)
-                    throw new FormatException("Ayar dosyasında geçersiz bir kısayol var.");
+                    throw new FormatException("The settings file contains an invalid shortcut.");
                 settings.Destinations[index] = new Destination { Path = element.Value, Shortcut = shortcut };
             }
             foreach (Destination destination in settings.Destinations)
                 if (!codes.Add(destination.Shortcut.Code))
-                    throw new FormatException("Ayar dosyasında yinelenen kısayollar var.");
+                    throw new FormatException("The settings file contains duplicate shortcuts.");
             return settings;
         }
 
@@ -137,7 +137,7 @@ namespace Dosoli
             object previousRunValue = ReadStartupValue();
             string startupCommand = startWithWindows ? '"' + Application.ExecutablePath + "\" --tray" : null;
             if (startupCommand != null && startupCommand.Length > 260)
-                throw new IOException("Uygulamanın yolu otomatik başlatma için çok uzun. dosoli.exe’yi daha kısa bir yola taşıyın.");
+                throw new IOException("The app path is too long for automatic startup. Move dosoli.exe to a shorter path.");
 
             bool startupChanged = !Equals(previousRunValue, startupCommand);
             try

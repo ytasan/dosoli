@@ -7,7 +7,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Dosoli")]
-[assembly: AssemblyDescription("Dosya Gezgini için kopyalama ve taşıma kısayolları")]
+[assembly: AssemblyDescription("Copy and move shortcuts for File Explorer")]
 [assembly: AssemblyProduct("Dosoli")]
 [assembly: AssemblyVersion("1.0.0.0")]
 
@@ -33,6 +33,7 @@ namespace Dosoli
                     return;
                 }
 
+                // Keep the existing file name so saved settings are available after an update.
                 string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dosoli", "ayarlar.xml");
                 using (Stream trayIconStream = typeof(Program).Assembly.GetManifestResourceStream("Dosoli.TrayIcon"))
                 using (var icon = new Icon(trayIconStream, SystemInformation.IconSize))
@@ -63,12 +64,12 @@ namespace Dosoli
             catch (Exception)
             {
                 settings = new Settings();
-                loadError = "Kayıtlı ayarlar okunamadı. Hedefleri ve kısayolları yeniden kaydedebilirsiniz.";
+                loadError = "Could not load saved settings. You can save your destinations and shortcuts again.";
             }
             try { autoStart = SettingsStore.StartsWithWindows(); }
             catch (Exception)
             {
-                loadError = "Windows otomatik başlatma ayarı okunamadı.";
+                loadError = "Could not read the Windows startup setting.";
             }
 
             form = new SettingsForm(icon, settings, autoStart, Save);
@@ -76,9 +77,9 @@ namespace Dosoli
             form.OpenRequested += ShowSettings;
             form.HotkeyPressed += OnHotkey;
             menu = new ContextMenuStrip();
-            menu.Items.Add("Ayarları aç", null, delegate { ShowSettings(); });
+            menu.Items.Add("Open settings", null, delegate { ShowSettings(); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Çıkış", null, delegate { ExitFromTray(); });
+            menu.Items.Add("Exit", null, delegate { ExitFromTray(); });
             tray = new NotifyIcon { Icon = trayIcon, Text = "Dosoli", ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += delegate { ShowSettings(); };
             hotkeys = new ExplorerHotkeys(form.Handle, ReportWarning);
@@ -92,7 +93,7 @@ namespace Dosoli
             try { store.Save(updated, startWithWindows); }
             catch (Exception error)
             {
-                return "Ayarlar kaydedilemedi. " + error.Message;
+                return "Could not save settings. " + error.Message;
             }
 
             settings = updated;
@@ -119,7 +120,7 @@ namespace Dosoli
             if (shortcutCode != destination.Shortcut.Code) return;
             if (transferring)
             {
-                ReportWarning("Önceki dosya işlemi sürüyor.");
+                ReportWarning("A file operation is already in progress.");
                 return;
             }
 
@@ -129,7 +130,7 @@ namespace Dosoli
             {
                 string message;
                 try { message = ExplorerFiles.Transfer(explorer, destination.Path, move); }
-                catch (Exception error) { message = "Dosya işlemi tamamlanamadı. " + error.Message; }
+                catch (Exception error) { message = "Could not complete the file operation. " + error.Message; }
 
                 try
                 {
@@ -157,7 +158,7 @@ namespace Dosoli
         {
             if (transferring)
             {
-                ReportWarning("Çıkmadan önce dosya işleminin bitmesini bekleyin.");
+                ReportWarning("Wait for the file operation to finish before exiting.");
                 return;
             }
             form.ExitRequested = true;
@@ -245,7 +246,7 @@ namespace Dosoli
                 registered[i] = Native.RegisterHotKey(window, FirstId + i, shortcut.Modifiers | Native.ModNoRepeat, (uint)shortcut.Key);
                 if (!registered[i]) conflicts.Add(shortcut.ToString());
             }
-            string conflict = conflicts.Count == 0 ? null : string.Join(", ", conflicts) + " kullanılamıyor. Kısayolları ayarlardan değiştirin.";
+            string conflict = conflicts.Count == 0 ? null : "Unavailable shortcuts (" + string.Join(", ", conflicts) + "). Change them in settings.";
             if (conflict != null && conflict != lastConflict) report(conflict);
             lastConflict = conflict;
         }

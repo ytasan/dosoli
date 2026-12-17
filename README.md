@@ -1,19 +1,19 @@
 # Dosoli
 
-Dosya Gezgini’nde seçili dosyaları ve klasörleri klavye kısayoluyla hedef klasöre kopyalayan veya taşıyan Windows tepsi uygulaması.
+Dosoli is a Windows system tray app that copies or moves selected files and folders from File Explorer to a destination folder using a keyboard shortcut.
 
-## Kullanım
+## Usage
 
-1. `dist\dosoli.exe` dosyasını açın.
-2. On hedef alanından kullanacaklarınıza klasör yolu yazın veya **Gözat…** düğmesini kullanın. Varsayılan kısayollar `Alt+1` ile `Alt+0` arasındadır. Bir kısayolu değiştirmek için tuş yazan düğmeye tıklayın ve yeni birleşime basın.
-3. **Kopyala** veya **Taşı** seçeneğini belirleyin. İsterseniz **Windows açılışında otomatik başlat** kutusunu işaretleyin. **Kaydet** düğmesine tıklayın.
-4. Dosya Gezgini’nde bir veya daha fazla öğe seçin ve hedefin kısayoluna basın. Hedef klasör işlem sırasında erişilebilir olmalı. Aynı isimde öğeler varsa Windows kendi çakışma penceresini gösterir.
+1. Open `dist\dosoli.exe`.
+2. Enter a folder path in any of the ten destination fields or click **Browse…** to select a folder. The default shortcuts are `Alt+1` through `Alt+0`. To change a shortcut, click its button and press the new key combination.
+3. Select **Copy** or **Move**. To launch Dosoli at sign-in, check **Start with Windows**. Click **Save**.
+4. Select one or more items in File Explorer and press the shortcut for the destination. The destination folder must be accessible during the operation. If items with the same names already exist there, Windows displays a file conflict dialog.
 
-Ayar penceresini kapatınca Dosoli sistem tepsisinde çalışır. Ayarları yeniden açmak için simgeye çift tıklayın. Uygulamayı durdurmak için simgenin sağ tık menüsündeki **Çıkış** seçeneğini kullanın. Otomatik başlatma açıksa Dosoli oturum açıldığında doğrudan tepsiye geçer.
+Dosoli keeps running in the system tray when you close the settings window. Double-click the tray icon to reopen settings. To quit, right-click the icon and select **Exit**. If **Start with Windows** is enabled, Dosoli opens directly in the system tray when you sign in.
 
-## Derleme
+## Build
 
-Windows 10 veya 11’de proje klasöründe şu komutu çalıştırın. Betik Windows’ta bulunan .NET Framework derleyicisini kullanır ve `dist\dosoli.exe` üretir.
+On Windows 10 or 11, run the command below from the project folder. The script uses the .NET Framework compiler included with Windows and produces `dist\dosoli.exe`.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1

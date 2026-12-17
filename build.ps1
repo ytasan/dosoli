@@ -6,7 +6,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $framework 'csc.exe'))) {
 }
 $compiler = Join-Path $framework 'csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) {
-    throw 'Windows .NET Framework C# derleyicisi bulunamadı.'
+    throw 'The .NET Framework C# compiler was not found.'
 }
 
 $output = Join-Path $PSScriptRoot 'dist'
@@ -22,5 +22,5 @@ $sources = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src') -Filter '*
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.Linq.dll /r:Microsoft.CSharp.dll `
     "/win32manifest:$manifest" "/win32icon:$trayIcon" "/resource:$trayIcon,Dosoli.TrayIcon" `
     "/resource:$logo,Dosoli.Logo" "/out:$exe" $sources
-if ($LASTEXITCODE -ne 0) { throw 'Dosoli derlenemedi.' }
+if ($LASTEXITCODE -ne 0) { throw 'Failed to build Dosoli.' }
 Write-Output $exe

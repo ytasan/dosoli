@@ -20,20 +20,20 @@ namespace Dosoli
             {
                 if (Native.GetForegroundWindow() != explorer) return null;
                 selection = ReadSelection(explorer);
-                if (selection == null) return "Dosya Gezgini’nde önce bir dosya veya klasör seçin.";
+                if (selection == null) return "Select a file or folder in File Explorer first.";
 
                 uint attributes;
                 selection.GetAttributes(1, FileSystem, out attributes); // All selected items must be file-system objects.
-                if ((attributes & FileSystem) == 0) return "Seçimde dosya sisteminde bulunmayan bir öğe var.";
+                if ((attributes & FileSystem) == 0) return "The selection includes an item outside the file system.";
 
                 string path = Settings.ExpandPath(destination).Replace('/', '\\');
-                if (!Settings.IsAbsoluteFolderPath(path)) return "Hedef klasör yolu geçersiz.";
+                if (!Settings.IsAbsoluteFolderPath(path)) return "The destination folder path is invalid.";
                 Guid itemInterface = typeof(IShellItem).GUID;
                 if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref itemInterface, out folder) < 0 || folder == null)
-                    return "Hedef klasör bulunamadı veya açılamadı.\n" + path;
+                    return "Could not find or open the destination folder.\n" + path;
                 folder.GetAttributes(FileSystem | Folder, out attributes);
                 if ((attributes & (FileSystem | Folder)) != (FileSystem | Folder))
-                    return "Hedef bir dosya sistemi klasörü olmalı.\n" + path;
+                    return "The destination must be a file system folder.\n" + path;
 
                 operation = (IFileOperation)new FileOperation();
                 operation.SetOperationFlags(AllowUndo | AddUndoRecord);
@@ -45,13 +45,13 @@ namespace Dosoli
                 bool aborted;
                 operation.GetAnyOperationsAborted(out aborted);
                 if (result == unchecked((int)0x800704C7) || aborted)
-                    return "Dosya işlemi yarıda kesildi. Hedef klasörü kontrol edin.";
+                    return "The file operation was interrupted. Check the destination folder.";
                 Marshal.ThrowExceptionForHR(result);
                 return null;
             }
             catch (COMException error)
             {
-                return "Dosya işlemi tamamlanamadı. Windows hata kodu " + error.ErrorCode.ToString("X8") + ".";
+                return "Could not complete the file operation. Windows error code " + error.ErrorCode.ToString("X8") + ".";
             }
             finally
             {

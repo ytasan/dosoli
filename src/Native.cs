@@ -79,17 +79,17 @@ namespace Dosoli
         internal static string KeyName(Keys key)
         {
             if (key >= Keys.D0 && key <= Keys.D9) return (key - Keys.D0).ToString();
-            if (key >= Keys.NumPad0 && key <= Keys.NumPad9) return "Sayısal " + (key - Keys.NumPad0);
+            if (key >= Keys.NumPad0 && key <= Keys.NumPad9) return "Num Pad " + (key - Keys.NumPad0);
             switch (key)
             {
-                case Keys.Space: return "Boşluk";
+                case Keys.Space: return "Space";
                 case Keys.Enter: return "Enter";
-                case Keys.Back: return "Geri tuşu";
-                case Keys.Delete: return "Sil";
-                case Keys.Left: return "Sol ok";
-                case Keys.Right: return "Sağ ok";
-                case Keys.Up: return "Yukarı ok";
-                case Keys.Down: return "Aşağı ok";
+                case Keys.Back: return "Backspace";
+                case Keys.Delete: return "Delete";
+                case Keys.Left: return "Left Arrow";
+                case Keys.Right: return "Right Arrow";
+                case Keys.Up: return "Up Arrow";
+                case Keys.Down: return "Down Arrow";
             }
             uint scanCode = MapVirtualKey((uint)key, 4);
             var text = new StringBuilder(64);

@@ -16,11 +16,11 @@ namespace Dosoli
         private readonly TextBox[] paths = new TextBox[Settings.SlotCount];
         private readonly Button[] shortcutButtons = new Button[Settings.SlotCount];
         private readonly Shortcut[] shortcuts = new Shortcut[Settings.SlotCount];
-        private readonly RadioButton copy = new RadioButton { Text = "Kopyala", AutoSize = true };
-        private readonly RadioButton move = new RadioButton { Text = "Taşı", AutoSize = true };
+        private readonly RadioButton copy = new RadioButton { Text = "Copy", AutoSize = true };
+        private readonly RadioButton move = new RadioButton { Text = "Move", AutoSize = true };
         private readonly CheckBox startWithWindows = new CheckBox
         {
-            Text = "Windows açılışında otomatik başlat", AutoSize = true
+            Text = "Start with Windows", AutoSize = true
         };
         private readonly Label status = new Label
         {
@@ -59,12 +59,12 @@ namespace Dosoli
                 logo = image.Clone(new Rectangle(255, 147, 1661, 450), image.PixelFormat);
             var wordmark = new PictureBox
             {
-                Image = logo, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "dosoli logosu",
+                Image = logo, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Dosoli logo",
                 Location = new Point(23, 12), Size = new Size(154, 44)
             };
             var intro = new Label
             {
-                Text = "Dosya Gezgini’ndeki seçili öğeleri kısayolla hedef klasöre gönderin.",
+                Text = "Use a shortcut to send selected items from File Explorer to a destination folder.",
                 ForeColor = Muted, Location = new Point(23, 62), AutoSize = true
             };
             var divider = new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = Color.FromArgb(224, 231, 241) };
@@ -85,7 +85,7 @@ namespace Dosoli
             options.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             options.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             var operation = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false };
-            var operationLabel = Heading("Dosya işlemi");
+            var operationLabel = Heading("File operation");
             operationLabel.Margin = new Padding(3, 7, 16, 0);
             copy.Margin = new Padding(3, 6, 18, 0);
             move.Margin = new Padding(3, 6, 0, 0);
@@ -102,8 +102,8 @@ namespace Dosoli
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 101));
             status.Margin = new Padding(0, 0, 12, 0);
-            SetStatus("Boş bırakılan hedeflerin kısayolları etkinleşmez.", false);
-            var saveButton = MakeButton("Kaydet", true);
+            SetStatus("Shortcuts are active only for destinations with a folder path.", false);
+            var saveButton = MakeButton("Save", true);
             saveButton.Margin = Padding.Empty;
             saveButton.Click += delegate { SaveChanges(); };
             AcceptButton = saveButton;
@@ -123,8 +123,8 @@ namespace Dosoli
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 83));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-            grid.Controls.Add(Heading("Hedef klasör"), 0, 0);
-            var shortcutHeading = Heading("Kısayol");
+            grid.Controls.Add(Heading("Destination folder"), 0, 0);
+            var shortcutHeading = Heading("Shortcut");
             shortcutHeading.Margin = new Padding(9, 3, 0, 0);
             grid.Controls.Add(shortcutHeading, 2, 0);
             for (int i = 0; i < Settings.SlotCount; i++)
@@ -134,17 +134,17 @@ namespace Dosoli
                 grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F / Settings.SlotCount));
                 var path = new TextBox
                 {
-                    Text = settings.Destinations[i].Path, AccessibleName = "Hedef klasör " + row,
+                    Text = settings.Destinations[i].Path, AccessibleName = "Destination folder " + row,
                     Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 0, 7, 0)
                 };
                 paths[i] = path;
-                var browse = MakeButton("Gözat…", false);
-                browse.AccessibleName = "Klasör seç " + row;
+                var browse = MakeButton("Browse…", false);
+                browse.AccessibleName = "Choose destination folder " + row;
                 browse.Margin = new Padding(0, 3, 0, 3);
                 browse.Click += delegate { Browse(index); };
                 shortcuts[i] = settings.Destinations[i].Shortcut;
                 Button shortcut = MakeButton(shortcuts[i].ToString(), false);
-                shortcut.AccessibleName = "Kısayol " + row + ", " + shortcut.Text;
+                shortcut.AccessibleName = "Shortcut " + row + ", " + shortcut.Text;
                 shortcut.Margin = new Padding(9, 3, 0, 3);
                 shortcut.Click += delegate { ChangeShortcut(index); };
                 shortcutButtons[i] = shortcut;
@@ -179,7 +179,7 @@ namespace Dosoli
 
         private void Browse(int index)
         {
-            using (var dialog = new FolderBrowserDialog { Description = "Hedef klasörü seçin", ShowNewFolderButton = true })
+            using (var dialog = new FolderBrowserDialog { Description = "Select the destination folder", ShowNewFolderButton = true })
             {
                 string path = Settings.ExpandPath(paths[index].Text);
                 if (Directory.Exists(path)) dialog.SelectedPath = path;
@@ -194,7 +194,7 @@ namespace Dosoli
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 shortcuts[index] = dialog.Shortcut;
                 shortcutButtons[index].Text = dialog.Shortcut.ToString();
-                shortcutButtons[index].AccessibleName = "Kısayol " + (index + 1) + ", " + shortcutButtons[index].Text;
+                shortcutButtons[index].AccessibleName = "Shortcut " + (index + 1) + ", " + shortcutButtons[index].Text;
             }
         }
 
@@ -207,20 +207,20 @@ namespace Dosoli
                 string path = paths[i].Text.Trim();
                 if (path.Length > 0 && !Settings.IsAbsoluteFolderPath(Settings.ExpandPath(path)))
                 {
-                    SetStatus((i + 1) + ". hedefe tam bir klasör yolu girin. Örnek C:\\Arşiv", true);
+                    SetStatus("Enter a full path for destination " + (i + 1) + ", such as C:\\Archive.", true);
                     paths[i].Focus();
                     return;
                 }
                 if (!used.Add(shortcuts[i].Code))
                 {
-                    SetStatus(shortcuts[i] + " birden fazla hedefe atanmış.", true);
+                    SetStatus(shortcuts[i] + " is assigned to more than one destination.", true);
                     shortcutButtons[i].Focus();
                     return;
                 }
                 updated.Destinations[i] = new Destination { Path = path, Shortcut = shortcuts[i] };
             }
             string error = save(updated, startWithWindows.Checked);
-            SetStatus(error ?? "Ayarlar kaydedildi.", error != null);
+            SetStatus(error ?? "Settings saved.", error != null);
         }
 
         internal void SetStatus(string message, bool error)
@@ -261,7 +261,7 @@ namespace Dosoli
 
         internal ShortcutDialog(Shortcut current)
         {
-            Text = "Kısayolu değiştir";
+            Text = "Change shortcut";
             Font = SystemFonts.MessageBoxFont;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
@@ -270,8 +270,8 @@ namespace Dosoli
             ShowInTaskbar = false;
             ClientSize = new Size(405, 118);
             Padding = new Padding(15, 13, 15, 10);
-            prompt.Text = "Yeni tuş birleşimine basın.\nMevcut kısayol " + current;
-            var cancel = new Button { Text = "İptal", DialogResult = DialogResult.Cancel, Dock = DockStyle.Right, Width = 84 };
+            prompt.Text = "Press the new key combination.\nCurrent shortcut is " + current;
+            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Dock = DockStyle.Right, Width = 84 };
             var buttons = new Panel { Dock = DockStyle.Bottom, Height = 30 };
             buttons.Controls.Add(cancel);
             Controls.Add(prompt);
@@ -295,7 +295,7 @@ namespace Dosoli
             var candidate = new Shortcut(key, modifiers);
             if (!candidate.IsValid)
             {
-                prompt.Text = "Alt, Ctrl, Shift veya Win ile birlikte bir tuşa basın.\nWindows’un ayırdığı tuşları kullanamazsınız.";
+                prompt.Text = "Press a key with Alt, Ctrl, Shift, or Win.\nWindows reserves some shortcuts.";
                 return true;
             }
             Shortcut = candidate;
