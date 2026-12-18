@@ -91,14 +91,17 @@ namespace Dosoli
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValue = "dosoli";
         private readonly string settingsPath;
+        private readonly string legacyPath;
 
-        internal SettingsStore(string settingsPath)
+        internal SettingsStore(string settingsDirectory)
         {
-            this.settingsPath = settingsPath;
+            settingsPath = Path.Combine(settingsDirectory, "settings.xml");
+            legacyPath = Path.Combine(settingsDirectory, "ayarlar.xml");
         }
 
         internal Settings Load()
         {
+            MigrateLegacySettings();
             var settings = new Settings();
             if (!File.Exists(settingsPath)) return settings;
 
@@ -119,6 +122,18 @@ namespace Dosoli
                 if (!codes.Add(destination.Shortcut.Code))
                     throw new FormatException("The settings file contains duplicate shortcuts.");
             return settings;
+        }
+
+        private void MigrateLegacySettings()
+        {
+            if (File.Exists(settingsPath) || !File.Exists(legacyPath)) return;
+
+            try { File.Move(legacyPath, settingsPath); }
+            catch (IOException)
+            {
+                // Another instance can migrate the file between the checks and the move.
+                if (!File.Exists(settingsPath)) throw;
+            }
         }
 
         internal void Save(Settings settings, bool startWithWindows)

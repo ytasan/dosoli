@@ -33,12 +33,11 @@ namespace Dosoli
                     return;
                 }
 
-                // Keep the existing file name so saved settings are available after an update.
-                string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dosoli", "ayarlar.xml");
+                string settingsDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dosoli");
                 using (Stream trayIconStream = typeof(Program).Assembly.GetManifestResourceStream("Dosoli.TrayIcon"))
                 using (var icon = new Icon(trayIconStream, SystemInformation.IconSize))
                 using (var trayIcon = new Icon(icon, SystemInformation.SmallIconSize))
-                using (var context = new DosoliContext(icon, trayIcon, new SettingsStore(path), startInTray))
+                using (var context = new DosoliContext(icon, trayIcon, new SettingsStore(settingsDirectory), startInTray))
                     Application.Run(context);
             }
         }
