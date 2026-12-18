@@ -8,6 +8,8 @@ namespace Dosoli
 {
     internal sealed class SettingsForm : Form
     {
+        private const int CopyOperation = 0;
+        private const int MoveOperation = 1;
         private static readonly Color Ink = Color.FromArgb(0x11, 0x18, 0x27);
         private static readonly Color Muted = Color.FromArgb(79, 95, 113);
         private static readonly Color Accent = Color.FromArgb(0x4F, 0x46, 0xE5);
@@ -16,8 +18,7 @@ namespace Dosoli
         private readonly TextBox[] paths = new TextBox[Settings.SlotCount];
         private readonly Button[] shortcutButtons = new Button[Settings.SlotCount];
         private readonly Shortcut[] shortcuts = new Shortcut[Settings.SlotCount];
-        private readonly RadioButton copy = new RadioButton { Text = "Copy", AutoSize = true };
-        private readonly RadioButton move = new RadioButton { Text = "Move", AutoSize = true };
+        private readonly ComboBox[] operations = new ComboBox[Settings.SlotCount];
         private readonly CheckBox startWithWindows = new CheckBox
         {
             Text = "Start with Windows", AutoSize = true
@@ -85,12 +86,20 @@ namespace Dosoli
             options.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             options.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             var operation = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false };
-            var operationLabel = Heading("File operation");
+            var operationLabel = Heading("Set all destinations to");
             operationLabel.Margin = new Padding(3, 7, 16, 0);
-            copy.Margin = new Padding(3, 6, 18, 0);
-            move.Margin = new Padding(3, 6, 0, 0);
-            copy.Checked = !settings.MoveFiles;
-            move.Checked = settings.MoveFiles;
+            var copy = MakeButton("Copy", false);
+            copy.AccessibleName = "Set all destinations to Copy";
+            copy.Dock = DockStyle.None;
+            copy.Size = new Size(70, 25);
+            copy.Margin = new Padding(0, 3, 7, 0);
+            copy.Click += delegate { SetAllOperations(CopyOperation); };
+            var move = MakeButton("Move", false);
+            move.AccessibleName = "Set all destinations to Move";
+            move.Dock = DockStyle.None;
+            move.Size = copy.Size;
+            move.Margin = new Padding(0, 3, 0, 0);
+            move.Click += delegate { SetAllOperations(MoveOperation); };
             operation.Controls.AddRange(new Control[] { operationLabel, copy, move });
             startWithWindows.Checked = autoStart;
             startWithWindows.Anchor = AnchorStyles.Left;
@@ -116,17 +125,21 @@ namespace Dosoli
         {
             var grid = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill, ColumnCount = 3, RowCount = Settings.SlotCount + 1,
+                Dock = DockStyle.Fill, ColumnCount = 4, RowCount = Settings.SlotCount + 1,
                 Margin = Padding.Empty, Padding = new Padding(0, 0, 0, 2)
             };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 83));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 91));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
             grid.Controls.Add(Heading("Destination folder"), 0, 0);
             var shortcutHeading = Heading("Shortcut");
             shortcutHeading.Margin = new Padding(9, 3, 0, 0);
             grid.Controls.Add(shortcutHeading, 2, 0);
+            var operationHeading = Heading("Operation");
+            operationHeading.Margin = new Padding(9, 3, 0, 0);
+            grid.Controls.Add(operationHeading, 3, 0);
             for (int i = 0; i < Settings.SlotCount; i++)
             {
                 int index = i;
@@ -148,11 +161,26 @@ namespace Dosoli
                 shortcut.Margin = new Padding(9, 3, 0, 3);
                 shortcut.Click += delegate { ChangeShortcut(index); };
                 shortcutButtons[i] = shortcut;
+                var operation = new ComboBox
+                {
+                    DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Operation for destination " + row,
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(9, 0, 0, 0)
+                };
+                operation.Items.AddRange(new[] { "Copy", "Move" });
+                operation.SelectedIndex = settings.Destinations[i].MoveFiles ? MoveOperation : CopyOperation;
+                operations[i] = operation;
                 grid.Controls.Add(path, 0, row);
                 grid.Controls.Add(browse, 1, row);
                 grid.Controls.Add(shortcut, 2, row);
+                grid.Controls.Add(operation, 3, row);
             }
             return grid;
+        }
+
+        private void SetAllOperations(int selectedIndex)
+        {
+            foreach (ComboBox selector in operations)
+                selector.SelectedIndex = selectedIndex;
         }
 
         private static Label Heading(string text)
@@ -200,7 +228,7 @@ namespace Dosoli
 
         private void SaveChanges()
         {
-            var updated = new Settings { MoveFiles = move.Checked };
+            var updated = new Settings();
             var used = new HashSet<int>();
             for (int i = 0; i < Settings.SlotCount; i++)
             {
@@ -217,7 +245,10 @@ namespace Dosoli
                     shortcutButtons[i].Focus();
                     return;
                 }
-                updated.Destinations[i] = new Destination { Path = path, Shortcut = shortcuts[i] };
+                updated.Destinations[i] = new Destination
+                {
+                    Path = path, Shortcut = shortcuts[i], MoveFiles = operations[i].SelectedIndex == MoveOperation
+                };
             }
             string error = save(updated, startWithWindows.Checked);
             SetStatus(error ?? "Settings saved.", error != null);

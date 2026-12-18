@@ -54,13 +54,13 @@ namespace Dosoli
     {
         internal string Path;
         internal Shortcut Shortcut;
+        internal bool MoveFiles;
     }
 
     internal sealed class Settings
     {
         internal const int SlotCount = 10;
         internal readonly Destination[] Destinations = new Destination[SlotCount];
-        internal bool MoveFiles;
 
         internal Settings()
         {
@@ -107,7 +107,9 @@ namespace Dosoli
 
             XElement root = XElement.Load(settingsPath);
             if (root.Name != "dosoli") throw new FormatException("The settings file format is invalid.");
-            settings.MoveFiles = (string)root.Attribute("operation") == "move";
+            string legacyOperation = (string)root.Attribute("operation");
+            foreach (Destination destination in settings.Destinations)
+                destination.MoveFiles = legacyOperation == "move";
             var codes = new HashSet<int>();
             var slots = new HashSet<int>();
             foreach (XElement element in root.Elements("destination"))
@@ -116,7 +118,12 @@ namespace Dosoli
                 var shortcut = new Shortcut((Keys)(int)element.Attribute("key"), (uint)element.Attribute("modifiers"));
                 if (index < 0 || index >= Settings.SlotCount || !slots.Add(index) || !shortcut.IsValid)
                     throw new FormatException("The settings file contains an invalid shortcut.");
-                settings.Destinations[index] = new Destination { Path = element.Value, Shortcut = shortcut };
+                settings.Destinations[index] = new Destination
+                {
+                    Path = element.Value,
+                    Shortcut = shortcut,
+                    MoveFiles = ((string)element.Attribute("operation") ?? legacyOperation) == "move"
+                };
             }
             foreach (Destination destination in settings.Destinations)
                 if (!codes.Add(destination.Shortcut.Code))
@@ -138,13 +145,14 @@ namespace Dosoli
 
         internal void Save(Settings settings, bool startWithWindows)
         {
-            var root = new XElement("dosoli", new XAttribute("operation", settings.MoveFiles ? "move" : "copy"));
+            var root = new XElement("dosoli");
             for (int i = 0; i < Settings.SlotCount; i++)
             {
                 Destination destination = settings.Destinations[i];
                 root.Add(new XElement("destination", new XAttribute("slot", i),
                     new XAttribute("key", (int)destination.Shortcut.Key),
-                    new XAttribute("modifiers", destination.Shortcut.Modifiers), destination.Path));
+                    new XAttribute("modifiers", destination.Shortcut.Modifiers),
+                    new XAttribute("operation", destination.MoveFiles ? "move" : "copy"), destination.Path));
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));

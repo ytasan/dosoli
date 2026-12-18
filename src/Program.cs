@@ -123,12 +123,11 @@ namespace Dosoli
                 return;
             }
 
-            bool move = settings.MoveFiles;
             transferring = true;
             var worker = new Thread(delegate()
             {
                 string message;
-                try { message = ExplorerFiles.Transfer(explorer, destination.Path, move); }
+                try { message = ExplorerFiles.Transfer(explorer, destination.Path, destination.MoveFiles); }
                 catch (Exception error) { message = "Could not complete the file operation. " + error.Message; }
 
                 try
