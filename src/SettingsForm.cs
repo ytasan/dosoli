@@ -15,26 +15,43 @@ namespace Dosoli
         private static readonly Color Accent = Color.FromArgb(0x4F, 0x46, 0xE5);
         private static readonly Color Line = Color.FromArgb(196, 207, 220);
         private readonly Image logo;
+        private readonly PictureBox wordmark;
+        private readonly Label intro;
+        private readonly Label destinationHeading = Heading();
+        private readonly Label shortcutHeading = Heading();
+        private readonly Label operationHeading = Heading();
+        private readonly Label bulkOperationLabel = Heading();
+        private readonly Label languageLabel = Heading();
         private readonly TextBox[] paths = new TextBox[Settings.SlotCount];
+        private readonly Button[] browseButtons = new Button[Settings.SlotCount];
         private readonly Button[] shortcutButtons = new Button[Settings.SlotCount];
         private readonly Shortcut[] shortcuts = new Shortcut[Settings.SlotCount];
         private readonly ComboBox[] operations = new ComboBox[Settings.SlotCount];
-        private readonly CheckBox startWithWindows = new CheckBox
+        private readonly Button copy = MakeButton(false);
+        private readonly Button move = MakeButton(false);
+        private readonly Button saveButton = MakeButton(true);
+        private readonly CheckBox startWithWindows = new CheckBox { AutoSize = true, Anchor = AnchorStyles.Left };
+        private readonly ComboBox languageSelector = new ComboBox
         {
-            Text = "Start with Windows", AutoSize = true
+            DropDownStyle = ComboBoxStyle.DropDownList, Width = 104, Margin = new Padding(4, 0, 0, 0)
         };
         private readonly Label status = new Label
         {
             Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoEllipsis = true
         };
         private readonly Func<Settings, bool, string> save;
+        private readonly Func<Language, string> saveLanguage;
+        private Language language;
         internal event Action<int, int> HotkeyPressed;
         internal event Action OpenRequested;
         internal bool ExitRequested;
 
-        internal SettingsForm(Icon icon, Settings settings, bool autoStart, Func<Settings, bool, string> save)
+        internal SettingsForm(Icon icon, Settings settings, bool autoStart, Func<Settings, bool, string> save,
+            Func<Language, string> saveLanguage)
         {
             this.save = save;
+            this.saveLanguage = saveLanguage;
+            language = settings.Language;
             Text = "dosoli";
             Icon = icon;
             Font = new Font("Segoe UI", 9F);
@@ -58,14 +75,13 @@ namespace Dosoli
             using (Stream logoStream = typeof(SettingsForm).Assembly.GetManifestResourceStream("Dosoli.Logo"))
             using (var image = new Bitmap(logoStream))
                 logo = image.Clone(new Rectangle(255, 147, 1661, 450), image.PixelFormat);
-            var wordmark = new PictureBox
+            wordmark = new PictureBox
             {
-                Image = logo, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Dosoli logo",
+                Image = logo, SizeMode = PictureBoxSizeMode.Zoom,
                 Location = new Point(23, 12), Size = new Size(154, 44)
             };
-            var intro = new Label
+            intro = new Label
             {
-                Text = "Use a shortcut to send selected items from File Explorer to a destination folder.",
                 ForeColor = Muted, Location = new Point(23, 62), AutoSize = true
             };
             var divider = new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = Color.FromArgb(224, 231, 241) };
@@ -80,45 +96,53 @@ namespace Dosoli
 
             var options = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0, 7, 0, 0),
+                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = new Padding(0, 7, 0, 0),
                 Padding = new Padding(11, 4, 11, 4), BackColor = Color.White
             };
+            options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            options.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             options.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             options.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             var operation = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false };
-            var operationLabel = Heading("Set all destinations to");
-            operationLabel.Margin = new Padding(3, 7, 16, 0);
-            var copy = MakeButton("Copy", false);
-            copy.AccessibleName = "Set all destinations to Copy";
+            bulkOperationLabel.Margin = new Padding(3, 7, 16, 0);
             copy.Dock = DockStyle.None;
             copy.Size = new Size(70, 25);
             copy.Margin = new Padding(0, 3, 7, 0);
             copy.Click += delegate { SetAllOperations(CopyOperation); };
-            var move = MakeButton("Move", false);
-            move.AccessibleName = "Set all destinations to Move";
             move.Dock = DockStyle.None;
             move.Size = copy.Size;
             move.Margin = new Padding(0, 3, 0, 0);
             move.Click += delegate { SetAllOperations(MoveOperation); };
-            operation.Controls.AddRange(new Control[] { operationLabel, copy, move });
+            operation.Controls.AddRange(new Control[] { bulkOperationLabel, copy, move });
             startWithWindows.Checked = autoStart;
-            startWithWindows.Anchor = AnchorStyles.Left;
+            var languageOption = new FlowLayoutPanel
+            {
+                AutoSize = true, Anchor = AnchorStyles.Right, WrapContents = false, Margin = Padding.Empty
+            };
+            languageLabel.Margin = new Padding(0, 4, 6, 0);
+            languageSelector.Items.AddRange(new[] { "English", "Türkçe" });
+            languageSelector.SelectedIndex = (int)language;
+            languageSelector.SelectedIndexChanged += delegate { ChangeLanguage(); };
+            languageOption.Controls.AddRange(new Control[] { languageLabel, languageSelector });
             options.Controls.Add(operation, 0, 0);
+            options.SetColumnSpan(operation, 2);
             options.Controls.Add(startWithWindows, 0, 1);
+            options.Controls.Add(languageOption, 1, 1);
             body.Controls.Add(options, 0, 1);
 
             var footer = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Fill, Padding = new Padding(23, 8, 23, 9), Margin = Padding.Empty };
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 101));
             status.Margin = new Padding(0, 0, 12, 0);
-            SetStatus("Shortcuts are active only for destinations with a folder path.", false);
-            var saveButton = MakeButton("Save", true);
             saveButton.Margin = Padding.Empty;
             saveButton.Click += delegate { SaveChanges(); };
             AcceptButton = saveButton;
             footer.Controls.Add(status, 0, 0);
             footer.Controls.Add(saveButton, 1, 0);
             layout.Controls.Add(footer, 0, 2);
+
+            ApplyLanguage();
+            SetStatus(Strings.ShortcutHint.In(language), false);
         }
 
         private Control BuildDestinations(Settings settings)
@@ -133,11 +157,9 @@ namespace Dosoli
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 91));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-            grid.Controls.Add(Heading("Destination folder"), 0, 0);
-            var shortcutHeading = Heading("Shortcut");
+            grid.Controls.Add(destinationHeading, 0, 0);
             shortcutHeading.Margin = new Padding(9, 3, 0, 0);
             grid.Controls.Add(shortcutHeading, 2, 0);
-            var operationHeading = Heading("Operation");
             operationHeading.Margin = new Padding(9, 3, 0, 0);
             grid.Controls.Add(operationHeading, 3, 0);
             for (int i = 0; i < Settings.SlotCount; i++)
@@ -147,27 +169,25 @@ namespace Dosoli
                 grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F / Settings.SlotCount));
                 var path = new TextBox
                 {
-                    Text = settings.Destinations[i].Path, AccessibleName = "Destination folder " + row,
+                    Text = settings.Destinations[i].Path,
                     Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 0, 7, 0)
                 };
                 paths[i] = path;
-                var browse = MakeButton("Browse…", false);
-                browse.AccessibleName = "Choose destination folder " + row;
+                var browse = MakeButton(false);
                 browse.Margin = new Padding(0, 3, 0, 3);
                 browse.Click += delegate { Browse(index); };
+                browseButtons[i] = browse;
                 shortcuts[i] = settings.Destinations[i].Shortcut;
-                Button shortcut = MakeButton(shortcuts[i].ToString(), false);
-                shortcut.AccessibleName = "Shortcut " + row + ", " + shortcut.Text;
+                Button shortcut = MakeButton(false);
                 shortcut.Margin = new Padding(9, 3, 0, 3);
                 shortcut.Click += delegate { ChangeShortcut(index); };
                 shortcutButtons[i] = shortcut;
                 var operation = new ComboBox
                 {
-                    DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Operation for destination " + row,
+                    DropDownStyle = ComboBoxStyle.DropDownList,
                     Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(9, 0, 0, 0)
                 };
-                operation.Items.AddRange(new[] { "Copy", "Move" });
-                operation.SelectedIndex = settings.Destinations[i].MoveFiles ? MoveOperation : CopyOperation;
+                SetOperationLabels(operation, settings.Destinations[i].MoveFiles ? MoveOperation : CopyOperation);
                 operations[i] = operation;
                 grid.Controls.Add(path, 0, row);
                 grid.Controls.Add(browse, 1, row);
@@ -177,26 +197,85 @@ namespace Dosoli
             return grid;
         }
 
+        private void ChangeLanguage()
+        {
+            if (languageSelector.SelectedIndex < 0 || languageSelector.SelectedIndex == (int)language) return;
+            var selected = (Language)languageSelector.SelectedIndex;
+            string error = saveLanguage(selected);
+            if (error != null)
+            {
+                languageSelector.SelectedIndex = (int)language;
+                SetStatus(error, true);
+                return;
+            }
+
+            language = selected;
+            ApplyLanguage();
+            SetStatus(Strings.LanguageSaved.In(language), false);
+        }
+
+        private void ApplyLanguage()
+        {
+            wordmark.AccessibleName = Strings.Logo.In(language);
+            intro.Text = Strings.Intro.In(language);
+            destinationHeading.Text = Strings.DestinationFolder.In(language);
+            shortcutHeading.Text = Strings.Shortcut.In(language);
+            operationHeading.Text = Strings.Operation.In(language);
+            bulkOperationLabel.Text = Strings.BulkOperation.In(language);
+            copy.Text = Strings.Copy.In(language);
+            copy.AccessibleName = Strings.CopyAll.In(language);
+            move.Text = Strings.Move.In(language);
+            move.AccessibleName = Strings.MoveAll.In(language);
+            startWithWindows.Text = Strings.StartWithWindows.In(language);
+            languageLabel.Text = Strings.LanguageLabel.In(language);
+            languageSelector.AccessibleName = languageLabel.Text;
+            saveButton.Text = Strings.Save.In(language);
+
+            for (int i = 0; i < Settings.SlotCount; i++)
+            {
+                paths[i].AccessibleName = Strings.DestinationField.In(language, i + 1);
+                browseButtons[i].Text = Strings.Browse.In(language);
+                browseButtons[i].AccessibleName = Strings.BrowseDestination.In(language, i + 1);
+                UpdateShortcutButton(i);
+                operations[i].AccessibleName = Strings.DestinationOperation.In(language, i + 1);
+                SetOperationLabels(operations[i], operations[i].SelectedIndex);
+            }
+        }
+
+        private void UpdateShortcutButton(int index)
+        {
+            Button button = shortcutButtons[index];
+            button.Text = shortcuts[index].DisplayName(language);
+            button.AccessibleName = Strings.ShortcutButton.In(language, index + 1, button.Text);
+        }
+
+        private void SetOperationLabels(ComboBox selector, int selectedIndex)
+        {
+            selector.Items.Clear();
+            selector.Items.AddRange(new[] { Strings.Copy.In(language), Strings.Move.In(language) });
+            selector.SelectedIndex = selectedIndex;
+        }
+
         private void SetAllOperations(int selectedIndex)
         {
             foreach (ComboBox selector in operations)
                 selector.SelectedIndex = selectedIndex;
         }
 
-        private static Label Heading(string text)
+        private static Label Heading()
         {
             return new Label
             {
-                Text = text, AutoSize = true, Margin = new Padding(0, 3, 0, 0), ForeColor = Ink,
+                AutoSize = true, Margin = new Padding(0, 3, 0, 0), ForeColor = Ink,
                 Font = new Font("Segoe UI", 9F, FontStyle.Bold)
             };
         }
 
-        private static Button MakeButton(string text, bool primary)
+        private static Button MakeButton(bool primary)
         {
             var button = new Button
             {
-                Text = text, Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false,
+                Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false,
                 BackColor = primary ? Accent : Color.White, ForeColor = primary ? Color.White : Ink,
                 UseMnemonic = false, AutoEllipsis = true
             };
@@ -207,7 +286,7 @@ namespace Dosoli
 
         private void Browse(int index)
         {
-            using (var dialog = new FolderBrowserDialog { Description = "Select the destination folder", ShowNewFolderButton = true })
+            using (var dialog = new FolderBrowserDialog { Description = Strings.ChooseFolder.In(language), ShowNewFolderButton = true })
             {
                 string path = Settings.ExpandPath(paths[index].Text);
                 if (Directory.Exists(path)) dialog.SelectedPath = path;
@@ -217,31 +296,30 @@ namespace Dosoli
 
         private void ChangeShortcut(int index)
         {
-            using (var dialog = new ShortcutDialog(shortcuts[index]))
+            using (var dialog = new ShortcutDialog(shortcuts[index], language))
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 shortcuts[index] = dialog.Shortcut;
-                shortcutButtons[index].Text = dialog.Shortcut.ToString();
-                shortcutButtons[index].AccessibleName = "Shortcut " + (index + 1) + ", " + shortcutButtons[index].Text;
+                UpdateShortcutButton(index);
             }
         }
 
         private void SaveChanges()
         {
-            var updated = new Settings();
+            var updated = new Settings { Language = language };
             var used = new HashSet<int>();
             for (int i = 0; i < Settings.SlotCount; i++)
             {
                 string path = paths[i].Text.Trim();
                 if (path.Length > 0 && !Settings.IsAbsoluteFolderPath(Settings.ExpandPath(path)))
                 {
-                    SetStatus("Enter a full path for destination " + (i + 1) + ", such as C:\\Archive.", true);
+                    SetStatus(Strings.FullPathRequired.In(language, i + 1), true);
                     paths[i].Focus();
                     return;
                 }
                 if (!used.Add(shortcuts[i].Code))
                 {
-                    SetStatus(shortcuts[i] + " is assigned to more than one destination.", true);
+                    SetStatus(Strings.DuplicateShortcut.In(language, shortcuts[i].DisplayName(language)), true);
                     shortcutButtons[i].Focus();
                     return;
                 }
@@ -251,7 +329,7 @@ namespace Dosoli
                 };
             }
             string error = save(updated, startWithWindows.Checked);
-            SetStatus(error ?? "Settings saved.", error != null);
+            SetStatus(error ?? Strings.Saved.In(language), error != null);
         }
 
         internal void SetStatus(string message, bool error)
@@ -288,11 +366,13 @@ namespace Dosoli
     internal sealed class ShortcutDialog : Form
     {
         private readonly Label prompt = new Label { Dock = DockStyle.Top, Height = 68, UseMnemonic = false };
+        private readonly Language language;
         internal Shortcut Shortcut { get; private set; }
 
-        internal ShortcutDialog(Shortcut current)
+        internal ShortcutDialog(Shortcut current, Language language)
         {
-            Text = "Change shortcut";
+            this.language = language;
+            Text = Strings.ChangeShortcut.In(language);
             Font = SystemFonts.MessageBoxFont;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
@@ -301,8 +381,8 @@ namespace Dosoli
             ShowInTaskbar = false;
             ClientSize = new Size(405, 118);
             Padding = new Padding(15, 13, 15, 10);
-            prompt.Text = "Press the new key combination.\nCurrent shortcut is " + current;
-            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Dock = DockStyle.Right, Width = 84 };
+            prompt.Text = Strings.ShortcutPrompt.In(language, current.DisplayName(language));
+            var cancel = new Button { Text = Strings.Cancel.In(language), DialogResult = DialogResult.Cancel, Dock = DockStyle.Right, Width = 84 };
             var buttons = new Panel { Dock = DockStyle.Bottom, Height = 30 };
             buttons.Controls.Add(cancel);
             Controls.Add(prompt);
@@ -326,7 +406,7 @@ namespace Dosoli
             var candidate = new Shortcut(key, modifiers);
             if (!candidate.IsValid)
             {
-                prompt.Text = "Press a key with Alt, Ctrl, Shift, or Win.\nWindows reserves some shortcuts.";
+                prompt.Text = Strings.InvalidShortcut.In(language);
                 return true;
             }
             Shortcut = candidate;

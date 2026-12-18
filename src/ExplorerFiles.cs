@@ -11,7 +11,7 @@ namespace Dosoli
         private const uint FileSystem = 0x40000000, Folder = 0x20000000;
         private const uint AllowUndo = 0x0040, AddUndoRecord = 0x20000000;
 
-        internal static string Transfer(IntPtr explorer, string destination, bool move)
+        internal static LocalizedText Transfer(IntPtr explorer, string destination, bool move)
         {
             IShellItemArray selection = null;
             IShellItem folder = null;
@@ -20,20 +20,20 @@ namespace Dosoli
             {
                 if (Native.GetForegroundWindow() != explorer) return null;
                 selection = ReadSelection(explorer);
-                if (selection == null) return "Select a file or folder in File Explorer first.";
+                if (selection == null) return Strings.SelectFiles;
 
                 uint attributes;
                 selection.GetAttributes(1, FileSystem, out attributes); // All selected items must be file-system objects.
-                if ((attributes & FileSystem) == 0) return "The selection includes an item outside the file system.";
+                if ((attributes & FileSystem) == 0) return Strings.InvalidSelection;
 
                 string path = Settings.ExpandPath(destination).Replace('/', '\\');
-                if (!Settings.IsAbsoluteFolderPath(path)) return "The destination folder path is invalid.";
+                if (!Settings.IsAbsoluteFolderPath(path)) return Strings.InvalidDestination;
                 Guid itemInterface = typeof(IShellItem).GUID;
                 if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref itemInterface, out folder) < 0 || folder == null)
-                    return "Could not find or open the destination folder.\n" + path;
+                    return Strings.DestinationNotFound.With(path);
                 folder.GetAttributes(FileSystem | Folder, out attributes);
                 if ((attributes & (FileSystem | Folder)) != (FileSystem | Folder))
-                    return "The destination must be a file system folder.\n" + path;
+                    return Strings.DestinationNotFolder.With(path);
 
                 operation = (IFileOperation)new FileOperation();
                 operation.SetOperationFlags(AllowUndo | AddUndoRecord);
@@ -45,13 +45,13 @@ namespace Dosoli
                 bool aborted;
                 operation.GetAnyOperationsAborted(out aborted);
                 if (result == unchecked((int)0x800704C7) || aborted)
-                    return "The file operation was interrupted. Check the destination folder.";
+                    return Strings.TransferInterrupted;
                 Marshal.ThrowExceptionForHR(result);
                 return null;
             }
             catch (COMException error)
             {
-                return "Could not complete the file operation. Windows error code " + error.ErrorCode.ToString("X8") + ".";
+                return Strings.TransferWindowsError.With(error.ErrorCode);
             }
             finally
             {

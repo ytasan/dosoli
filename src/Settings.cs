@@ -38,14 +38,14 @@ namespace Dosoli
             }
         }
 
-        public override string ToString()
+        internal string DisplayName(Language language)
         {
             var parts = new List<string>();
             if ((Modifiers & Control) != 0) parts.Add("Ctrl");
             if ((Modifiers & Alt) != 0) parts.Add("Alt");
             if ((Modifiers & Shift) != 0) parts.Add("Shift");
             if ((Modifiers & Windows) != 0) parts.Add("Win");
-            parts.Add(Native.KeyName(Key));
+            parts.Add(Native.KeyName(Key, language));
             return string.Join(" + ", parts);
         }
     }
@@ -61,6 +61,7 @@ namespace Dosoli
     {
         internal const int SlotCount = 10;
         internal readonly Destination[] Destinations = new Destination[SlotCount];
+        internal Language Language;
 
         internal Settings()
         {
@@ -101,12 +102,9 @@ namespace Dosoli
 
         internal Settings Load()
         {
-            MigrateLegacySettings();
             var settings = new Settings();
-            if (!File.Exists(settingsPath)) return settings;
-
-            XElement root = XElement.Load(settingsPath);
-            if (root.Name != "dosoli") throw new FormatException("The settings file format is invalid.");
+            XElement root = ReadSettings();
+            settings.Language = (string)root.Attribute("language") == "tr" ? Language.Turkish : Language.English;
             string legacyOperation = (string)root.Attribute("operation");
             foreach (Destination destination in settings.Destinations)
                 destination.MoveFiles = legacyOperation == "move";
@@ -131,6 +129,15 @@ namespace Dosoli
             return settings;
         }
 
+        private XElement ReadSettings()
+        {
+            MigrateLegacySettings();
+            if (!File.Exists(settingsPath)) return new XElement("dosoli");
+            XElement root = XElement.Load(settingsPath);
+            if (root.Name != "dosoli") throw new FormatException("The settings file format is invalid.");
+            return root;
+        }
+
         private void MigrateLegacySettings()
         {
             if (File.Exists(settingsPath) || !File.Exists(legacyPath)) return;
@@ -146,6 +153,7 @@ namespace Dosoli
         internal void Save(Settings settings, bool startWithWindows)
         {
             var root = new XElement("dosoli");
+            SetLanguage(root, settings.Language);
             for (int i = 0; i < Settings.SlotCount; i++)
             {
                 Destination destination = settings.Destinations[i];
@@ -155,13 +163,30 @@ namespace Dosoli
                     new XAttribute("operation", destination.MoveFiles ? "move" : "copy"), destination.Path));
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));
-            string temporaryPath = settingsPath + ".tmp";
             object previousRunValue = ReadStartupValue();
             string startupCommand = startWithWindows ? '"' + Application.ExecutablePath + "\" --tray" : null;
             if (startupCommand != null && startupCommand.Length > 260)
-                throw new IOException("The app path is too long for automatic startup. Move dosoli.exe to a shorter path.");
+                throw new IOException(Strings.StartupPathTooLong.In(settings.Language));
 
+            WriteSettings(root, startupCommand, previousRunValue);
+        }
+
+        internal void SaveLanguage(Language language)
+        {
+            XElement root = ReadSettings();
+            SetLanguage(root, language);
+            WriteSettings(root);
+        }
+
+        private static void SetLanguage(XElement root, Language language)
+        {
+            root.SetAttributeValue("language", language == Language.Turkish ? "tr" : "en");
+        }
+
+        private void WriteSettings(XElement root, string startupCommand = null, object previousRunValue = null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));
+            string temporaryPath = settingsPath + ".tmp";
             bool startupChanged = !Equals(previousRunValue, startupCommand);
             try
             {

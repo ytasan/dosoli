@@ -49,6 +49,8 @@ namespace Dosoli
         private readonly SettingsForm form;
         private readonly NotifyIcon tray;
         private readonly ContextMenuStrip menu;
+        private readonly ToolStripMenuItem openSettings;
+        private readonly ToolStripMenuItem exit;
         private readonly ExplorerHotkeys hotkeys;
         private Settings settings;
         private bool transferring;
@@ -57,33 +59,36 @@ namespace Dosoli
         internal DosoliContext(Icon icon, Icon trayIcon, SettingsStore store, bool startInTray)
         {
             this.store = store;
-            string loadError = null;
+            LocalizedText loadError = null;
             bool autoStart = false;
             try { settings = store.Load(); }
             catch (Exception)
             {
                 settings = new Settings();
-                loadError = "Could not load saved settings. You can save your destinations and shortcuts again.";
+                loadError = Strings.LoadFailed;
             }
             try { autoStart = SettingsStore.StartsWithWindows(); }
             catch (Exception)
             {
-                loadError = "Could not read the Windows startup setting.";
+                loadError = Strings.StartupReadFailed;
             }
 
-            form = new SettingsForm(icon, settings, autoStart, Save);
+            form = new SettingsForm(icon, settings, autoStart, Save, ChangeLanguage);
             form.FormClosed += delegate { ExitThread(); };
             form.OpenRequested += ShowSettings;
             form.HotkeyPressed += OnHotkey;
             menu = new ContextMenuStrip();
-            menu.Items.Add("Open settings", null, delegate { ShowSettings(); });
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Exit", null, delegate { ExitFromTray(); });
+            openSettings = new ToolStripMenuItem();
+            openSettings.Click += delegate { ShowSettings(); };
+            exit = new ToolStripMenuItem();
+            exit.Click += delegate { ExitFromTray(); };
+            menu.Items.AddRange(new ToolStripItem[] { openSettings, new ToolStripSeparator(), exit });
+            UpdateTrayLanguage();
             tray = new NotifyIcon { Icon = trayIcon, Text = "dosoli", ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += delegate { ShowSettings(); };
             hotkeys = new ExplorerHotkeys(form.Handle, ReportWarning);
             hotkeys.Apply(settings);
-            if (loadError != null) ReportWarning(loadError);
+            if (loadError != null) ReportWarning(loadError.In(settings.Language));
             if (!startInTray) ShowSettings();
         }
 
@@ -92,12 +97,31 @@ namespace Dosoli
             try { store.Save(updated, startWithWindows); }
             catch (Exception error)
             {
-                return "Could not save settings. " + error.Message;
+                return Strings.SaveFailed.In(settings.Language, error.Message);
             }
 
             settings = updated;
             hotkeys.Apply(updated);
             return null;
+        }
+
+        private string ChangeLanguage(Language language)
+        {
+            try { store.SaveLanguage(language); }
+            catch (Exception error)
+            {
+                return Strings.LanguageSaveFailed.In(settings.Language, error.HResult);
+            }
+
+            settings.Language = language;
+            UpdateTrayLanguage();
+            return null;
+        }
+
+        private void UpdateTrayLanguage()
+        {
+            openSettings.Text = Strings.OpenSettings.In(settings.Language);
+            exit.Text = Strings.Exit.In(settings.Language);
         }
 
         private void ShowSettings()
@@ -119,23 +143,23 @@ namespace Dosoli
             if (shortcutCode != destination.Shortcut.Code) return;
             if (transferring)
             {
-                ReportWarning("A file operation is already in progress.");
+                ReportWarning(Strings.TransferInProgress.In(settings.Language));
                 return;
             }
 
             transferring = true;
             var worker = new Thread(delegate()
             {
-                string message;
+                LocalizedText message;
                 try { message = ExplorerFiles.Transfer(explorer, destination.Path, destination.MoveFiles); }
-                catch (Exception error) { message = "Could not complete the file operation. " + error.Message; }
+                catch (Exception error) { message = Strings.TransferFailed.With(error.Message); }
 
                 try
                 {
                     form.BeginInvoke((Action)delegate
                     {
                         transferring = false;
-                        if (message != null) ReportWarning(message);
+                        if (message != null) ReportWarning(message.In(settings.Language));
                     });
                 }
                 catch (InvalidOperationException) { } // The Windows session can end during a transfer.
@@ -156,7 +180,7 @@ namespace Dosoli
         {
             if (transferring)
             {
-                ReportWarning("Wait for the file operation to finish before exiting.");
+                ReportWarning(Strings.WaitForTransfer.In(settings.Language));
                 return;
             }
             form.ExitRequested = true;
@@ -242,10 +266,11 @@ namespace Dosoli
                 if (destination.Path.Length == 0) continue;
                 Shortcut shortcut = destination.Shortcut;
                 registered[i] = Native.RegisterHotKey(window, FirstId + i, shortcut.Modifiers | Native.ModNoRepeat, (uint)shortcut.Key);
-                if (!registered[i]) conflicts.Add(shortcut.ToString());
+                if (!registered[i]) conflicts.Add(shortcut.DisplayName(settings.Language));
             }
-            string conflict = conflicts.Count == 0 ? null : "Unavailable shortcuts (" + string.Join(", ", conflicts) + "). Change them in settings.";
-            if (conflict != null && conflict != lastConflict) report(conflict);
+            string conflict = conflicts.Count == 0 ? null : string.Join(", ", conflicts);
+            if (conflict != null && conflict != lastConflict)
+                report(Strings.UnavailableShortcuts.In(settings.Language, conflict));
             lastConflict = conflict;
         }
 

@@ -76,20 +76,22 @@ namespace Dosoli
             return IntPtr.Zero;
         }
 
-        internal static string KeyName(Keys key)
+        internal static string KeyName(Keys key, Language language)
         {
+            bool turkish = language == Language.Turkish;
             if (key >= Keys.D0 && key <= Keys.D9) return (key - Keys.D0).ToString();
-            if (key >= Keys.NumPad0 && key <= Keys.NumPad9) return "Num Pad " + (key - Keys.NumPad0);
+            if (key >= Keys.NumPad0 && key <= Keys.NumPad9)
+                return (turkish ? "Sayısal tuş " : "Num Pad ") + (key - Keys.NumPad0);
             switch (key)
             {
-                case Keys.Space: return "Space";
+                case Keys.Space: return turkish ? "Boşluk" : "Space";
                 case Keys.Enter: return "Enter";
-                case Keys.Back: return "Backspace";
-                case Keys.Delete: return "Delete";
-                case Keys.Left: return "Left Arrow";
-                case Keys.Right: return "Right Arrow";
-                case Keys.Up: return "Up Arrow";
-                case Keys.Down: return "Down Arrow";
+                case Keys.Back: return turkish ? "Geri silme" : "Backspace";
+                case Keys.Delete: return turkish ? "Sil" : "Delete";
+                case Keys.Left: return turkish ? "Sol ok" : "Left Arrow";
+                case Keys.Right: return turkish ? "Sağ ok" : "Right Arrow";
+                case Keys.Up: return turkish ? "Yukarı ok" : "Up Arrow";
+                case Keys.Down: return turkish ? "Aşağı ok" : "Down Arrow";
             }
             uint scanCode = MapVirtualKey((uint)key, 4);
             var text = new StringBuilder(64);
