@@ -34,7 +34,7 @@ namespace Dosoli
         internal SettingsForm(Icon icon, Settings settings, bool autoStart, Func<Settings, bool, string> save)
         {
             this.save = save;
-            Text = "Dosoli";
+            Text = "dosoli";
             Icon = icon;
             Font = new Font("Segoe UI", 9F);
             AutoScaleMode = AutoScaleMode.Font;

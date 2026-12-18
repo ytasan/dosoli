@@ -79,7 +79,7 @@ namespace Dosoli
             menu.Items.Add("Open settings", null, delegate { ShowSettings(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Exit", null, delegate { ExitFromTray(); });
-            tray = new NotifyIcon { Icon = trayIcon, Text = "Dosoli", ContextMenuStrip = menu, Visible = true };
+            tray = new NotifyIcon { Icon = trayIcon, Text = "dosoli", ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += delegate { ShowSettings(); };
             hotkeys = new ExplorerHotkeys(form.Handle, ReportWarning);
             hotkeys.Apply(settings);
